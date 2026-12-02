@@ -20,8 +20,7 @@ stdlib only, no network, no wall clock, deterministic).
 - **Why not a dip scalper:** the dev window trends up (+287 bps) in legs
   but its 1-minute noise is only ~7 bps stdev against a ~26 bps
   full-size round trip, so scalping the noise loses; riding the legs wins.
-- **No pace insurance:** the race's guardrail is min_trades = 1, and the
-  bot trades only when the market makes a new high.
+- **Pace insurance:** if no slice has ever opened by bar 720, the bot buys one slice at market so the entry clears the race's min_trades = 1 guardrail even in a flat window (never fires on the dev window, where it already trades 9 times).
 - **Costs:** every fill pays 4 bps fee + 2 bps slippage + ~1.6 bps impact
   at $300 size on ~$700k depth, so a round trip is ~15 bps — far below
   the +400 bps target.

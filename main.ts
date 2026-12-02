@@ -10,6 +10,9 @@
 //     -100 bps from its own fill price, judged on each bar's close.
 //   - No order on a warm-up batch, and none on the last batch (its
 //     orders would be rejected after_end).
+//   - Pace insurance: if no slice has ever opened by bar 720, buy one
+//     slice at market so the entry clears min_trades = 1 even in a flat
+//     window (see PACE_INSURANCE_BAR).
 //
 // Why this shape: the dev window trends up (+287 bps) in legs, with
 // 1-minute noise of only ~7 bps stdev against a ~26 bps full-size round
@@ -38,6 +41,12 @@ const LOOKBACK = 45;
 // One slice, in micro-USDC ($300 = 300_000_000).
 const SLICE_USDC = 300_000_000n;
 const MAX_SLICES = 3;
+// Pace insurance: if no slice has ever opened by this bar, buy one slice
+// anyway so the entry clears the race's min_trades = 1 guardrail even in
+// a flat window. On the dev window the bot already trades 9 times, so
+// this never fires there; in a flat live window it risks one slice
+// (~$3-4 worst case) to keep the entry eligible.
+const PACE_INSURANCE_BAR = 720;
 // Per-slice exits, in bps from the slice's own fill price.
 const TAKE_PROFIT_BPS = 400n;
 const STOP_LOSS_BPS = 100n;
@@ -108,13 +117,18 @@ function onBatch(state: BarsState, batch: Batch): OrderInput[] {
   }
 
   // Entry: a new 45-bar high, room for another slice, cash for a full one.
+  // Pace insurance: once past the halfway bar with no slice ever opened
+  // (nextSliceId still 1 means no buy has ever filled), take one slice
+  // at market so the entry clears min_trades = 1.
+  const paceInsurance =
+    nextSliceId === 1 && closes.length >= PACE_INSURANCE_BAR;
   if (closes.length > LOOKBACK && slices.length < MAX_SLICES) {
     let prevMax = 0n;
     for (let k = closes.length - 1 - LOOKBACK; k < closes.length - 1; k++) {
       if (closes[k]! > prevMax) prevMax = closes[k]!;
     }
     if (
-      close > prevMax &&
+      (close > prevMax || paceInsurance) &&
       state.cash >= SLICE_USDC &&
       state.weightRoom(SYMBOL) >= SLICE_USDC
     ) {
